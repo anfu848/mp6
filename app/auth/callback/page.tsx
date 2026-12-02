@@ -1,43 +1,42 @@
+
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import ProfileDisplay from "@/components/Profile";
-import {
-    exchangeGoogleCode,
-    getGoogleUser,
-} from "@/provider/oauth";
-export default async function GoogleProfile({
-                                                searchParams,
-                                            }: {
-    searchParams: Promise<{
-        code?: string;
-        error?: string;
-        state?: string;
-    }>;
-}) {
+import { exchangeGoogleCode, getGoogleUser } from "@/provider/oauth";
+
+export default async function GoogleProfile({searchParams,}: {
+    searchParams: Promise<{ code?: string; error?: string; state?: string; }>; }) {
     const { code, error, state } = await searchParams;
 
     const cookieStore = await cookies();
     const savedState = cookieStore.get("oauth_state")?.value;
 
     if (!state || !savedState || state !== savedState) {
-        redirect("/");
+        return redirect("/");
     }
 
     if (error || !code) {
-        redirect("/");
+        return redirect("/");
     }
 
-    cookieStore.delete("oauth_state");
+    let accessToken: string;
+
     try {
-        const accessToken = await exchangeGoogleCode(code);
-        const user = await getGoogleUser(accessToken);
-
-        if (!user) {
-            redirect("/");
-        }
-        return <ProfileDisplay user={user} />;
+        accessToken = await exchangeGoogleCode(code);
     } catch (err) {
-        console.error("Google OAuth error:", err);
-        redirect("/");
+        console.error("Google token exchange failed:", err);
+        return redirect("/");
     }
+
+    let user;
+    try {
+        user = await getGoogleUser(accessToken);
+    } catch (err) {
+        console.error("Google user retrieval failed:", err);
+        return redirect("/");
+    }
+    if (!user) {
+        return redirect("/");
+    }
+    return <ProfileDisplay user={user} />;
 }
